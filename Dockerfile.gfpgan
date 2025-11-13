@@ -1,0 +1,69 @@
+FROM python:3.10-slim-bookworm
+
+# Instalar dependencias esenciales
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgomp1 libatomic1 \
+    libgl1-mesa-glx libsm6 libxext6 libxrender-dev \
+    git curl wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+WORKDIR /app
+
+# Variables de entorno
+ENV CUDA_VISIBLE_DEVICES=-1
+ENV OMP_NUM_THREADS=1
+ENV OPENBLAS_NUM_THREADS=1
+ENV MKL_NUM_THREADS=1
+ENV PYTHONMALLOC=pymalloc
+ENV MALLOC_TRIM_THRESHOLD_=65536
+ENV MALLOC_MMAP_THRESHOLD_=65536
+ENV PIP_NO_CACHE_DIR=1
+
+COPY requirements.txt /tmp/requirements.txt
+
+# Dependencias base
+RUN pip install --no-cache-dir --timeout=1000 \
+    fastapi==0.115.0 \
+    uvicorn[standard]==0.30.1 \
+    Pillow==10.4.0 \
+    numpy==1.24.4 \
+    psutil==5.9.6 \
+    opencv-python-headless==4.10.0.84 \
+    paddlepaddle==2.6.1 \
+    paddleocr==2.8.1 \
+    transformers==4.36.0 \
+    onnxruntime==1.16.3 \
+    easyocr==1.7.1 \
+    python-multipart
+
+# Torch compatible con GFPGAN
+RUN pip install torch==2.0.1+cpu torchvision==0.15.2+cpu --index-url https://download.pytorch.org/whl/cpu
+
+# GFPGAN y dependencias
+RUN pip install --no-cache-dir \
+    basicsr==1.4.2 \
+    facexlib==0.3.0 \
+    realesrgan==0.3.0 \
+    gfpgan==1.3.8
+
+# Descargar modelos
+RUN mkdir -p /app/gfpgan_models /app/realesrgan_models && \
+    cd /app/gfpgan_models && \
+    wget -q https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth && \
+    wget -q https://github.com/xinntao/facexlib/releases/download/v0.1.0/detection_Resnet50_Final.pth && \
+    wget -q https://github.com/xinntao/facexlib/releases/download/v0.2.2/parsing_parsenet.pth && \
+    cd /app/realesrgan_models && \
+    wget -q https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth
+
+COPY ./app /app
+COPY ./init.sh /app/init.sh
+RUN mkdir -p /tmp
+COPY ./test.png /tmp/test.png
+COPY ./preload_paddle.py /app/preload_paddle.py
+COPY ./preload_easyocr.py /app/preload_easyocr.py
+RUN chmod +x /app/init.sh
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/init.sh"]

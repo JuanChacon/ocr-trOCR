@@ -1,0 +1,57 @@
+FROM python:3.10-slim-bookworm
+
+# 🔧 Instalar solo dependencias esenciales
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgomp1 libatomic1 \
+    libgl1-mesa-glx \
+    git curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+WORKDIR /app
+
+# Configurar variables de entorno optimizadas para 12GB RAM pero compatible con PaddlePaddle
+ENV CUDA_VISIBLE_DEVICES=-1
+ENV OMP_NUM_THREADS=1
+ENV OPENBLAS_NUM_THREADS=1
+ENV MKL_NUM_THREADS=1
+ENV PYTHONMALLOC=pymalloc
+ENV MALLOC_TRIM_THRESHOLD_=65536
+ENV MALLOC_MMAP_THRESHOLD_=65536
+ENV PIP_NO_CACHE_DIR=1
+
+# Copiar dependencias
+COPY requirements.txt /tmp/requirements.txt
+
+# Instalar dependencias Python - con 12GB podemos instalar todo junto
+# Instala todos los paquetes normales desde PyPI
+RUN pip install --no-cache-dir --timeout=1000 \
+    fastapi==0.115.0 \
+    uvicorn[standard]==0.30.1 \
+    Pillow==10.4.0 \
+    numpy==1.24.4 \
+    psutil==5.9.6 \
+    opencv-python-headless==4.10.0.84 \
+    paddlepaddle==2.6.1 \
+    paddleocr==2.8.1 \
+    transformers==4.36.0 \
+    onnxruntime==1.16.3 \
+    easyocr==1.7.1
+ 
+
+# Instala Torch en CPU desde el índice especial
+RUN pip install torch==2.3.1+cpu --index-url https://download.pytorch.org/whl/cpu
+RUN pip install python-multipart
+# 📂 Copiar código fuente y script de inicialización
+COPY ./app /app
+COPY ./init.sh /app/init.sh
+RUN mkdir -p /tmp
+COPY ./test.png /tmp/test.png
+COPY ./preload_paddle.py /app/preload_paddle.py
+COPY ./preload_easyocr.py /app/preload_easyocr.py
+RUN chmod +x /app/init.sh
+
+EXPOSE 8080
+
+# Ejecutar la app
+ENTRYPOINT ["/app/init.sh"]

@@ -1,0 +1,70 @@
+version: "3.9"
+services:
+  ocr-service:
+    build: {
+      context: .,
+      dockerfile: Dockerfile.llama.phi3
+    }
+    container_name: ocr_service
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+      # NO montar ./app:/app porque sobrescribe init.sh
+      # En su lugar, reconstruir imagen cuando cambie código
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=info
+      - OLLAMA_HOST=http://ollama:11434
+    depends_on:
+      - ollama
+    deploy:
+      resources:
+        limits:
+          # Intenta asignarle al menos 2GB. 4GB es más seguro para modelos grandes.
+          memory: 4096m        
+    # environment:
+    #   - CUDA_VISIBLE_DEVICES=0
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - capabilities: [gpu]
+  
+  ocr-gfpgan:
+    build:
+      context: .
+      dockerfile: Dockerfile.gfpgan
+    container_name: ocr_gfpgan
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=info
+      - OLLAMA_HOST=http://ollama:11434
+    depends_on:
+      - ollama
+    deploy:
+      resources:
+        limits:
+          memory: 6144m  # 6GB para GFPGAN y modelos de mejora
+  
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint: ["/bin/bash", "-c"]
+    command: >
+      "ollama serve &
+       sleep 10 &&
+       ollama pull phi3 &&
+       tail -f /dev/null"
+
+volumes:
+  label_studio_data:
+  ollama_data:

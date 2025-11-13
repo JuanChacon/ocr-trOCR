@@ -1,0 +1,55 @@
+FROM python:3.10-slim-bookworm
+
+# 🔧 Dependencias esenciales
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgomp1 libatomic1 libgl1-mesa-glx git curl \
+    && rm -rf /var/lib/apt/lists/* && apt-get clean
+
+WORKDIR /app
+
+# ⚙️ Variables de entorno para rendimiento
+ENV CUDA_VISIBLE_DEVICES=-1
+ENV OMP_NUM_THREADS=1
+ENV OPENBLAS_NUM_THREADS=1
+ENV MKL_NUM_THREADS=1
+ENV PYTHONMALLOC=pymalloc
+ENV MALLOC_TRIM_THRESHOLD_=65536
+ENV MALLOC_MMAP_THRESHOLD_=65536
+ENV PIP_NO_CACHE_DIR=1
+
+# 📦 Instalar dependencias base
+RUN pip install --no-cache-dir --timeout=1000 \
+    fastapi==0.115.0 \
+    uvicorn[standard]==0.30.1 \
+    Pillow==10.4.0 \
+    numpy==1.24.4 \
+    psutil==5.9.6 \
+    opencv-python-headless==4.10.0.84 \
+    paddlepaddle==2.6.1 \
+    paddleocr==2.8.1 \
+    transformers==4.36.0 \
+    onnxruntime==1.16.3 \
+    python-multipart \
+    requests==2.31.0 \
+    accelerate==0.24.1
+
+# 🔥 Instalar PyTorch CPU desde índice específico
+RUN pip install --no-cache-dir torch==2.1.0+cpu torchvision==0.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+
+# 👁️ Instalar EasyOCR después de PyTorch para evitar conflictos
+RUN pip install --no-cache-dir easyocr==1.7.1
+
+# 📂 Copiar código fuente
+COPY ./app /app
+COPY ./init.sh /app/init.sh
+RUN chmod +x /app/init.sh
+
+# 🧠 Preload scripts (opcional)
+COPY ./preload_paddle.py /app/preload_paddle.py
+COPY ./preload_easyocr.py /app/preload_easyocr.py
+RUN mkdir -p /tmp
+COPY ./test.png /tmp/test.png
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/init.sh"]

@@ -1,0 +1,26 @@
+FROM python:3.10-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgomp1 libatomic1 libgl1-mesa-glx git curl \
+    && rm -rf /var/lib/apt/lists/* && apt-get clean
+
+WORKDIR /app
+
+ENV CUDA_VISIBLE_DEVICES=-1 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    PYTHONMALLOC=pymalloc \
+    MALLOC_TRIM_THRESHOLD_=65536 \
+    MALLOC_MMAP_THRESHOLD_=65536 \
+    PIP_NO_CACHE_DIR=1
+
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --upgrade pip setuptools wheel
+RUN pip install -r /tmp/requirements.txt --index-url https://download.pytorch.org/whl/cpu
+
+COPY ./app /app
+RUN chmod +x /app/init.sh
+
+EXPOSE 8080
+ENTRYPOINT ["/app/init.sh"]
